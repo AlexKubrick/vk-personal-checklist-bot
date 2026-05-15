@@ -2,20 +2,18 @@ import os
 from datetime import datetime, date, timedelta
 from typing import Optional
 
-from dotenv import load_dotenv
-from zoneinfo import ZoneInfo
-import psycopg
+from dotenv import load_dotenv, find_dotenv
 from psycopg.rows import dict_row
+from app.config import TIMEZONE
+import psycopg
 
 
-load_dotenv()
+load_dotenv(find_dotenv())
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
     raise RuntimeError("Не найден DATABASE_URL в .env")
-
-TIMEZONE = ZoneInfo("Asia/Novosibirsk")
 
 
 def get_connection():
@@ -61,8 +59,6 @@ def init_db():
                 );
             """)
 
-            # Миграция: разрешаем типы weekly, once, free.
-            # Если раньше CHECK разрешал только weekly/once, он будет заменён.
             cur.execute("""
                 DO $$
                 DECLARE
@@ -318,14 +314,6 @@ def chore_belongs_to_date(chore, target_date: date) -> bool:
 
 
 def mark_chore_done(user_id: int, chore_id: int, target_date: date) -> str:
-    """
-    ok — успешно
-    not_found — дело не найдено
-    wrong_day — дело есть, но оно не на выбранную дату
-
-    weekly остаётся активным после /done.
-    once и free после /done становятся неактивными.
-    """
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -845,10 +833,6 @@ def get_next_date_for_weekday(
     target_weekday: int,
     include_today: bool = False
 ) -> date:
-    """
-    Если include_today=True и target_weekday совпадает с сегодняшним днём,
-    возвращаем from_date, а не дату через неделю.
-    """
     days_ahead = target_weekday - from_date.weekday()
 
     if days_ahead < 0:
